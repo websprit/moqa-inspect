@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: moqa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: Native tests, package and live recording
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Resolve published dependencies
+        run: |
+          moon version --all
+          moon update
+      - name: Check formatting, warnings and public interfaces
+        run: |
+          moon fmt --check . cmd/moqa-inspect scripts/coverage.mbtx scripts/live_recording.mbtx examples/sample.mbtx
+          moon check --target native --deny-warn
+          moon info --target native
+          git diff --exit-code
+      - name: Test with at least 80% native line coverage per source file
+        run: moon run --target native --deny-warn scripts/coverage.mbtx
+      - name: Build and test optimized binaries
+        run: |
+          moon build --target native --release --deny-warn
+          moon test --target native --release --deny-warn
+      - name: Install only from the prospective Mooncakes archive
+        run: |
+          moon package --list
+          mkdir -p "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/bin"
+          unzip -q _build/publish/*.zip -d "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked"
+          moon check --target native --deny-warn
+          moon install --bin "$RUNNER_TEMP/bin" ./cmd/moqa-inspect
+      - name: Inspect both tracks in the example
+        run: |
+          moon run --target native --deny-warn examples/sample.mbtx > "$RUNNER_TEMP/sample.moqa"
+          "$RUNNER_TEMP/bin/moqa-inspect" --min-records 3 --require-track demo/video "$RUNNER_TEMP/sample.moqa"
+          "$RUNNER_TEMP/bin/moqa-inspect" --json --require-track demo/audio - < "$RUNNER_TEMP/sample.moqa"
+      - name: Verify pinned LunaCast 0.2.14 binaries
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/websprit/LunaCast/releases/download/0.2.14/lunacast-0.2.14-linux-amd64.tar.gz \
+            --output lunacast.tar.gz
+          echo "4d00e4c556edfd509e93ea564d6074bf69e3e76bc32cce7151697ce38bd7a779  lunacast.tar.gz" | sha256sum --check
+          tar -xzf lunacast.tar.gz lunacast-0.2.14-linux-amd64/bin
+      - name: Inspect a real recording and reject its truncated copy
+        run: |
+          moon run --target native --deny-warn scripts/live_recording.mbtx -- \
+            "$RUNNER_TEMP/bin/moqa-inspect" "$RUNNER_TEMP/lunacast-0.2.14-linux-amd64/bin"

@@ -1,0 +1,147 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+// Check actual recorder output instead of generating the input with the decoder's own codec.
+// Both the relay and its administrative endpoint are bound to ephemeral loopback ports.
+
+///|
+async fn listen_address(log : String, server : @process.Process) -> String {
+  while server.try_wait() is None {
+    if @fs.exists(log) {
+      let output = @fs.read_file(log).text()
+      for field in output.split(" ") {
+        if field.has_prefix("listen=127.0.0.1:") {
+          return field[7:].trim().to_owned()
+        }
+      }
+    }
+    @async.sleep(25)
+  }
+  fail("Relay exited before opening its loopback socket")
+}
+
+///|
+async fn record(bin : String, tmp : String, path : String) -> Unit {
+  @async.with_task_group(group => {
+    let log = tmp + "/relay.log"
+    let server = @process.spawn(
+      group,
+      bin + "/lunacast",
+      [
+        "--listen=127.0.0.1:0", "--admin-http=127.0.0.1:0", "--server-mode=relay",
+        "--allow-unauthenticated=true", "--workers=1",
+      ],
+      stdout=@process.redirect_to_file(log),
+    )
+    defer server.cancel()
+    let endpoint = listen_address(log, server)
+    let media = [
+      "--addr", endpoint, "--insecure-dev-cert", "--ns", "demo", "--track", "events",
+    ]
+    let (feed, input) = @process.write_to_process()
+    defer input.close()
+    let producer = @process.spawn(
+      group,
+      bin + "/lunacast-cli",
+      ["publish", "--framing", "len32", "--media-kind", "data", "--input", "-"] +
+      media,
+      stdin=feed,
+    )
+    defer producer.cancel()
+    let recorder = @process.spawn(
+      group,
+      bin + "/lunacast-recorder",
+      [
+        "record", "--max-objects", "3", "--format", "moqa", "--prefix", "capture",
+        "--output-dir", tmp,
+      ] +
+      media,
+    )
+    defer recorder.cancel()
+    // The recorder creates its archive only after the subscription is acknowledged.
+    while !@fs.exists(path) {
+      if recorder.try_wait() is Some(_) || producer.try_wait() is Some(_) {
+        fail("Publisher or recorder stopped before subscription")
+      }
+      @async.sleep(20)
+    }
+    input.write(b"\x00\x00\x00\x03one\x00\x00\x00\x03two\x00\x00\x00\x05three")
+    // Keep the publication live until the recorder has committed the third object.
+    guard recorder.wait() == 0 else { fail("Recording failed") }
+    input.close()
+    guard producer.wait() == 0 else { fail("Publication failed") }
+  })
+}
+
+///|
+async fn verify(exe : String, path : String) -> Unit {
+  let original = @fs.read_file(path).binary()
+  let result = @shell.Cmd(exe, [
+    "--json", "--min-records", "3", "--require-track", "demo/events", path,
+  ]).output(timeout_ms=10000)
+  result.check()
+  let expected = original.length().to_string()
+  guard @json.parse(result.stdout())
+    is {
+      "ok": true,
+      "valid_bytes": String(size),
+      "records": "3",
+      "payload_bytes": "11",
+      "tracks": [{ "key": "demo/events", "records": "3", .. }],
+      ..
+    } &&
+    size == expected else {
+    fail(result.stdout())
+  }
+  assert_eq(@fs.read_file(path).binary(), original)
+  // QUIC streams may arrive in any order. Use the on-disk lengths, not
+  // the publication order, to locate record three in this small fixture.
+  let mut boundary = 8
+  for _ in 0..<2 {
+    assert_eq(original[boundary:boundary + 3].to_owned(), b"\x00\x00\x00")
+    boundary += 4 + original[boundary + 3].to_int()
+  }
+  let cut = original[:original.length() - 1].to_owned()
+  let broken = @shell.Cmd(exe, ["--json", "-"], stdin=Binary(cut)).output(
+    timeout_ms=10000,
+  )
+  guard broken.exit_code() == 1 &&
+    @json.parse(broken.stdout())
+    is {
+      "ok": false,
+      "records": "2",
+      "valid_bytes": String(prefix),
+      "payload_bytes": String(payload),
+      "issue": { "code": "truncated_body", .. },
+      ..
+    } &&
+    prefix == boundary.to_string() &&
+    (payload == "6" || payload == "8") else {
+    fail("Expected a two-record prefix. " + broken.stdout())
+  }
+  println(result.stdout().trim())
+  println(broken.stdout().trim())
+  println("LIVE_RECORDING_OK")
+}
+
+///|
+async fn main {
+  guard @env.args() is [_, exe, bin] else {
+    fail(
+      "Supply the moqa-inspect executable and a directory of LunaCast binaries",
+    )
+  }
+  let tmp = @fs.tmpdir(prefix="moqa-live-")
+  defer @fs.rmdir(tmp, recursive=true)
+  let path = tmp + "/capture.moqa"
+  @async.with_timeout(25000, () => record(bin, tmp, path))
+  verify(exe, path)
+}

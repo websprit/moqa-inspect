@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/async/io",
+  "moonbitlang/core/buffer",
+  "websprit/lunacast/archive",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "native"

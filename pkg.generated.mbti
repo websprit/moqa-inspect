@@ -1,0 +1,47 @@
+// Generated file, DON'T EDIT IT
+package "websprit/moqa_inspect"
+
+import {
+  "moonbitlang/async/io",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn scan(&@io.Reader, min_records? : UInt64, require_track? : String) -> Report
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Issue {
+  code : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Report {
+  ok : Bool
+  valid_bytes : UInt64
+  records : UInt64
+  payload_bytes : UInt64
+  properties_bytes : UInt64
+  tracks : Array[Track]
+  issue : Issue?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Track {
+  key : String
+  records : UInt64
+  payload_bytes : UInt64
+  properties_bytes : UInt64
+  first_group_id : UInt64
+  last_group_id : UInt64
+  min_arrival_ms : UInt64
+  max_arrival_ms : UInt64
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,13 @@
+*
+!/moon.mod
+!/moon.pkg
+!/README.md
+!/README.zh-CN.md
+!/LICENSE
+!/*.mbt
+!/pkg.generated.mbti
+!/cmd/
+!/cmd/moqa-inspect/
+!/cmd/moqa-inspect/moon.pkg
+!/cmd/moqa-inspect/*.mbt
+!/cmd/moqa-inspect/pkg.generated.mbti

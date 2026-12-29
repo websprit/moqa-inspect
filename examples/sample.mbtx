@@ -1,0 +1,31 @@
+----
+import {
+  "moonbitlang/async@0.22.11/stdio",
+  "websprit/lunacast@0.2.14/archive",
+}
+----
+
+// Write a synthetic archive to stdout for use in a pipe. No camera, room or keys.
+
+///|
+async fn main {
+  @stdio.stdout.write(@archive.moqa_magic)
+  for
+    (key, group, time, data) in [
+      ("demo/video", 1UL, 1000UL, b"frame"),
+      ("demo/audio", 1UL, 1010UL, b"audio"),
+      ("demo/video", 2UL, 1040UL, b"next"),
+    ] {
+    @stdio.stdout.write(
+      @archive.encode_moqa_record({
+        track_key: key,
+        group_id: group,
+        subgroup_id: 0UL,
+        object_id: 0UL,
+        arrival_ms: time,
+        properties: b"",
+        payload: data,
+      }),
+    )
+  }
+}

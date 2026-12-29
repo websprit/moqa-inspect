@@ -1,0 +1,102 @@
+----
+import {
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/json",
+}
+----
+
+// Use a fresh native build for each run. Missing counters must not turn into a pass.
+
+///|
+#derive(FromJson)
+struct Source {
+  name : String
+  coverage : Array[Json]
+}
+
+///|
+#derive(FromJson)
+struct Counts {
+  source_files : Array[Source]
+}
+
+///|
+async fn main {
+  let dir = @fs.tmpdir(prefix="moqa-coverage-")
+  defer @fs.rmdir(dir, recursive=true)
+  @shell.Cmd("moon", [
+    "test", "--target", "native", "--enable-coverage", "--deny-warn", "--target-dir",
+    dir,
+  ]).run()
+  let runtime = dir + "/counts.txt"
+  {
+    let log = @fs.create(runtime)
+    defer log.close()
+    for name in @fs.readdir(dir) {
+      if name.has_prefix("moonbit_coverage") && name.has_suffix(".txt") {
+        log.write(@fs.read_file(dir + "/" + name))
+      }
+    }
+  }
+  let traces = []
+  @fs.walk(dir + "/native/debug/test", (base, entries) => {
+    for name in entries {
+      if name.has_suffix(".trace.source") {
+        traces.push(base + "/" + name)
+      }
+    }
+  })
+  guard !traces.is_empty() else { fail("No native source maps") }
+  let output = dir + "/coverage.json"
+  @shell.Cmd(
+    "moon",
+    ["coverage", "report", "-t", runtime, "-f", "coveralls", "-o", output] +
+    traces,
+  ).run()
+  let counts : Counts = @json.from_json(
+    @json.parse(@fs.read_file(output).text()),
+  )
+  let files = @shell.Cmd("git", [
+    "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.mbt",
+  ]).output()
+  files.check()
+  let expected : Set[String] = Set([])
+  for name in files.stdout().split("\n") {
+    if !name.is_empty() &&
+      !name.has_suffix("_test.mbt") &&
+      !name.has_suffix("_wbtest.mbt") {
+      expected.insert(name.to_owned())
+    }
+  }
+  guard !expected.is_empty() else { fail("No implementation files") }
+  let mut all_hits = 0
+  let mut all_lines = 0
+  for source in counts.source_files {
+    guard expected.contains(source.name) else {
+      fail("Unexpected or duplicate source " + source.name)
+    }
+    expected.remove(source.name)
+    let mut hits = 0
+    let mut lines = 0
+    for counter in source.coverage {
+      if counter is Null {
+        continue
+      }
+      let n : Int32 = @json.from_json(counter)
+      guard n >= 0 else { fail("Invalid line counter") }
+      lines += 1
+      if n > 0 {
+        hits += 1
+      }
+    }
+    println("\{source.name}  \{hits}/\{lines}")
+    guard lines > 0 && hits * 5 >= lines * 4 else {
+      fail("Require 80% per file")
+    }
+    all_hits += hits
+    all_lines += lines
+  }
+  guard expected.is_empty() else { fail("Missing source coverage") }
+  println("Total  \{all_hits}/\{all_lines}")
+}
