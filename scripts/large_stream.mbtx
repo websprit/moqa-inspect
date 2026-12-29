@@ -1,0 +1,80 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+// Construct a v1 record by hand, independently of LunaCast's encoder.
+// 65,536 copies of a 65,536-byte frame cross the UInt32 offset boundary.
+// The entire stream is piped to the consumer. No multi-gigabyte file is created.
+
+///|
+fn frame() -> Bytes {
+  let data = @buffer.Buffer(capacity=65536)
+  data.write_int_be(65532)
+  data.write_uint16_be(4)
+  data.write_bytesview(b"test")
+  data.write_uint64_be(1UL)
+  data.write_uint64_be(0UL)
+  data.write_uint64_be(0UL)
+  data.write_uint64_be(1700000000000UL)
+  data.write_int_be(0)
+  data.write_int_be(65486)
+  data.write_bytesview(Bytes::make(65486, b'\xa5'))
+  data.to_bytes()
+}
+
+///|
+async fn stream(command : String, args : Array[String], out : String) -> Unit {
+  let block = frame()
+  assert_eq(block.length(), 65536)
+  @async.with_task_group(group => {
+    let (pipe, writer) = @process.write_to_process()
+    defer writer.close()
+    let inspector = @process.spawn(
+      group,
+      command,
+      args + ["--json", "-"],
+      stdin=pipe,
+      stdout=@process.redirect_to_file(out),
+    )
+    defer inspector.cancel()
+    writer.write(b"MOQA\x01\x00\x00\x00")
+    for _ in 0..<65536 {
+      writer.write(block)
+    }
+    writer.write(b"\x00\x00")
+    writer.close()
+    assert_eq(inspector.wait(), 1)
+  })
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() > 1 else { fail("Pass the path to moqa-inspect") }
+  let tmp = @fs.tmpdir(prefix="moqa-stream-")
+  defer @fs.rmdir(tmp, recursive=true)
+  let report = tmp + "/report.json"
+  @async.with_timeout(180000, () => stream(args[1], args[2:].to_owned(), report))
+  let raw = @fs.read_file(report).text()
+  println(raw.trim())
+  guard @json.parse(raw)
+    is {
+      "ok": false,
+      "records": "65536",
+      "valid_bytes": "4294967304",
+      "payload_bytes": String(size),
+      "issue": { "code": "truncated_length", .. },
+      ..
+    } &&
+    size == (65486UL * 65536UL).to_string() else {
+    fail("Expected a truncated length field after 4 GiB of valid records")
+  }
+  println("LARGE_STREAM_OK")
+}

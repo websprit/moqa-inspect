@@ -76,7 +76,10 @@ moon check --target native --deny-warn
 moon run --target native --deny-warn scripts/coverage.mbtx
 moon test --target native --release --deny-warn
 moon build --target native --release
+moon run --target native scripts/large_stream.mbtx -- _build/native/release/build/cmd/moqa-inspect/moqa-inspect.exe
 ```
+
+The last command constructs a 64 KiB record independently of the LunaCast encoder. It pipes 65,536 records followed by two bytes of an incomplete length field. The expected failure starts at byte 4,294,967,304, including the header. The test does not write a 4 GiB file.
 
 [CI](https://github.com/websprit/moqa-inspect/actions/workflows/ci.yml) installs the CLI from the Mooncakes archive, starts the published LunaCast 0.2.14 relay, publisher and recorder on loopback, and checks both the real recording and a one-byte-short copy. To repeat this on Linux or macOS, put `lunacast`, `lunacast-cli` and `lunacast-recorder` in the same directory and pass its path as the last argument.
 

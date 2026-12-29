@@ -30,7 +30,7 @@ jobs:
           moon update
       - name: Check formatting, warnings and public interfaces
         run: |
-          moon fmt --check . cmd/moqa-inspect scripts/coverage.mbtx scripts/live_recording.mbtx examples/sample.mbtx
+          moon fmt --check . cmd/moqa-inspect scripts/*.mbtx examples/sample.mbtx
           moon check --target native --deny-warn
           moon info --target native
           git diff --exit-code
@@ -53,6 +53,8 @@ jobs:
           moon run --target native --deny-warn examples/sample.mbtx > "$RUNNER_TEMP/sample.moqa"
           "$RUNNER_TEMP/bin/moqa-inspect" --min-records 3 --require-track demo/video "$RUNNER_TEMP/sample.moqa"
           "$RUNNER_TEMP/bin/moqa-inspect" --json --require-track demo/audio - < "$RUNNER_TEMP/sample.moqa"
+      - name: Locate a truncated length field beyond 4 GiB
+        run: moon run --target native --deny-warn scripts/large_stream.mbtx -- "$RUNNER_TEMP/bin/moqa-inspect"
       - name: Verify pinned LunaCast 0.2.14 binaries
         working-directory: ${{ runner.temp }}
         run: |

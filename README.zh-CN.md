@@ -76,7 +76,10 @@ moon check --target native --deny-warn
 moon run --target native --deny-warn scripts/coverage.mbtx
 moon test --target native --release --deny-warn
 moon build --target native --release
+moon run --target native scripts/large_stream.mbtx -- _build/native/release/build/cmd/moqa-inspect/moqa-inspect.exe
 ```
+
+最后一条命令独立于 LunaCast 编码器构造一条 64 KiB 的记录，经管道连续送入 65,536 条记录，再写入长度字段的前两个字节。计入文件头，预期异常位置为第 4,294,967,304 字节（从 0 开始）。该测试无需写入 4 GiB 文件。
 
 [CI](https://github.com/websprit/moqa-inspect/actions/workflows/ci.yml)从 Mooncakes 待发布归档安装命令行工具，在回环地址启动 LunaCast 0.2.14 正式版中继、发布端和录制端，分别验证实录和删去末尾一字节的副本。在 Linux 或 macOS 上复测时，将 `lunacast`、`lunacast-cli`、`lunacast-recorder` 放在同一目录，最后一个参数传入该目录的路径。
 
