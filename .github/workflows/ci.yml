@@ -19,6 +19,8 @@ jobs:
     name: Native tests, package and live recording
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      LUNACAST_VERSION: '0.2.15'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -32,6 +34,7 @@ jobs:
         run: |
           moon fmt --check . cmd/moqa-inspect scripts/*.mbtx examples/sample.mbtx
           moon check --target native --deny-warn
+          grep -Fxq "version = \"$LUNACAST_VERSION\"" .mooncakes/websprit/lunacast/moon.mod
           moon info --target native
           git diff --exit-code
       - name: Test with at least 80% native line coverage per source file
@@ -55,15 +58,17 @@ jobs:
           "$RUNNER_TEMP/bin/moqa-inspect" --json --require-track demo/audio - < "$RUNNER_TEMP/sample.moqa"
       - name: Locate a truncated length field beyond 4 GiB
         run: moon run --target native --deny-warn scripts/large_stream.mbtx -- "$RUNNER_TEMP/bin/moqa-inspect"
-      - name: Verify pinned LunaCast 0.2.14 binaries
+      - name: Verify pinned LunaCast binaries
         working-directory: ${{ runner.temp }}
         run: |
+          archive="lunacast-$LUNACAST_VERSION-linux-amd64"
           curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/websprit/LunaCast/releases/download/0.2.14/lunacast-0.2.14-linux-amd64.tar.gz \
+            "https://github.com/websprit/LunaCast/releases/download/$LUNACAST_VERSION/$archive.tar.gz" \
             --output lunacast.tar.gz
-          echo "4d00e4c556edfd509e93ea564d6074bf69e3e76bc32cce7151697ce38bd7a779  lunacast.tar.gz" | sha256sum --check
-          tar -xzf lunacast.tar.gz lunacast-0.2.14-linux-amd64/bin
+          echo "b9f47cf413b2d642ba040c229fc191231e2da9d23aa221dce60eef3fa4567f2a  lunacast.tar.gz" | sha256sum --check
+          tar -xzf lunacast.tar.gz "$archive/bin"
+          "$archive/bin/lunacast" --version | grep -F "lunacast $LUNACAST_VERSION ("
       - name: Inspect a real recording and reject its truncated copy
         run: |
           moon run --target native --deny-warn scripts/live_recording.mbtx -- \
-            "$RUNNER_TEMP/bin/moqa-inspect" "$RUNNER_TEMP/lunacast-0.2.14-linux-amd64/bin"
+            "$RUNNER_TEMP/bin/moqa-inspect" "$RUNNER_TEMP/lunacast-$LUNACAST_VERSION-linux-amd64/bin"

@@ -85,7 +85,7 @@ async test "CLI status codes for clean, rejected and malformed commands" {
   defer @fs.rmdir(dir, recursive=true)
   let path = dir + "/empty.moqa"
   @fs.write_file(path, @archive.moqa_magic)
-  assert_eq(run(["--version"]), (0, "moqa-inspect 0.1.0"))
+  assert_eq(run(["--version"]), (0, "moqa-inspect 0.1.1"))
   assert_eq(run(["-h"]), (0, usage))
   let (code, result) = run([path, "--json"])
   assert_eq(code, 0)

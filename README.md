@@ -10,7 +10,7 @@ Use a current [MoonBit toolchain](https://www.moonbitlang.com/download/) with a 
 
 ```sh
 moon update
-moon install websprit/moqa_inspect/cmd/moqa-inspect@0.1.0
+moon install websprit/moqa_inspect/cmd/moqa-inspect@0.1.1
 moqa-inspect --version
 ```
 
@@ -53,12 +53,12 @@ payload_bytes=14  properties_bytes=0
 - `valid_bytes` is the length of the verified prefix, including the 8-byte header. For a malformed record, it is the zero-based offset of that record's length field. For a failed expectation it is the entire stream length. An invalid header gives zero.
 - `--json` writes one JSON object. Counts, byte offsets, timestamps and group IDs are decimal strings to preserve 64-bit precision. A rejected input includes `issue.code` and `issue.detail`. Earlier complete records still contribute to the totals.
 - Tracks appear in first-seen order. IDs describe arrival order and may decrease. The arrival span is the maximum minus the minimum recorded arrival time. This does not measure playback duration or packet loss.
-- The scanner uses [LunaCast's MOQA v1 decoder](https://github.com/websprit/LunaCast/blob/0.2.14/archive/moqa_format.mbt) for each record. It reads ahead up to 64 KiB, accepts bodies up to 32 MiB and limits metadata to 4,096 distinct tracks and 1,048,576 UTF-16 code units of distinct track keys. A metadata limit produces `track_limit`.
+- The scanner uses [LunaCast's MOQA v1 decoder](https://github.com/websprit/LunaCast/blob/0.2.15/archive/moqa_format.mbt) for each record. It reads ahead up to 64 KiB, accepts bodies up to 32 MiB and limits metadata to 4,096 distinct tracks and 1,048,576 UTF-16 code units of distinct track keys. A metadata limit produces `track_limit`.
 - This checks framing, record layout and track-key UTF-8. It cannot authenticate payloads, validate a media codec, or detect every change to a structurally valid file. For a recording still being written, check again after the writer closes it.
 
 ## Use the library
 
-Add `websprit/moqa_inspect@0.1.0` and `moonbitlang/async@0.22.11` to a native module. Import `websprit/moqa_inspect` and `moonbitlang/async/fs` in the calling package. The caller owns the reader. I/O errors propagate separately from a failed recording check.
+Add `websprit/moqa_inspect@0.1.1` and `moonbitlang/async@0.22.11` to a native module. Import `websprit/moqa_inspect` and `moonbitlang/async/fs` in the calling package. The caller owns the reader. I/O errors propagate separately from a failed recording check.
 
 ```moonbit
 async fn check_recording(path : String) -> Bool {
@@ -81,7 +81,7 @@ moon run --target native scripts/large_stream.mbtx -- _build/native/release/buil
 
 The last command constructs a 64 KiB record independently of the LunaCast encoder. It pipes 65,536 records followed by two bytes of an incomplete length field. The expected failure starts at byte 4,294,967,304, including the header. The test does not write a 4 GiB file.
 
-[CI](https://github.com/websprit/moqa-inspect/actions/workflows/ci.yml) installs the CLI from the Mooncakes archive, starts the published LunaCast 0.2.14 relay, publisher and recorder on loopback, and checks both the real recording and a one-byte-short copy. To repeat this on Linux or macOS, put `lunacast`, `lunacast-cli` and `lunacast-recorder` in the same directory and pass its path as the last argument.
+[CI](https://github.com/websprit/moqa-inspect/actions/workflows/ci.yml) installs the CLI from the Mooncakes archive, starts the published LunaCast 0.2.15 relay, publisher and recorder on loopback, and checks both the real recording and a one-byte-short copy. To repeat this on Linux or macOS, put `lunacast`, `lunacast-cli` and `lunacast-recorder` in the same directory and pass its path as the last argument.
 
 ```sh
 moon run --target native scripts/live_recording.mbtx -- \

@@ -1,7 +1,7 @@
 ----
 import {
   "moonbitlang/async@0.22.11/stdio",
-  "websprit/lunacast@0.2.14/archive",
+  "websprit/lunacast@0.2.15/archive",
 }
 ----
 

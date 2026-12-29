@@ -113,7 +113,7 @@ async fn check(opts : Options) -> @moqa_inspect.Report {
 async fn run(args : ArrayView[String]) -> (Int32, String) {
   match args {
     ["--help"] | ["-h"] => return (0, usage)
-    ["--version"] | ["-V"] => return (0, "moqa-inspect 0.1.0")
+    ["--version"] | ["-V"] => return (0, "moqa-inspect 0.1.1")
     _ => ()
   }
   let opts = match parse_args(args) {

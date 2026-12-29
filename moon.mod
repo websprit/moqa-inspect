@@ -1,6 +1,6 @@
 name = "websprit/moqa_inspect"
 
-version = "0.1.0"
+version = "0.1.1"
 
 readme = "README.md"
 
@@ -16,5 +16,5 @@ description = "Inspect LunaCast MOQA recordings offline, report per-track statis
 
 import {
   "moonbitlang/async@0.22.11",
-  "websprit/lunacast@0.2.14",
+  "websprit/lunacast@0.2.15",
 }

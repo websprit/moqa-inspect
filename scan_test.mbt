@@ -216,6 +216,30 @@ async test "bad key bounds, invalid UTF-8 and invalid component sizes never ente
 }
 
 ///|
+async test "LunaCast and the streaming reader reject oversized fields at the same record" {
+  let prefix = fixture([item("audio", 1UL, 10UL, b"abc", properties=b"p")])
+  let frame = @archive.encode_moqa_record(item("音", 2UL, 11UL, b"yz"))
+  // With empty properties the two length fields directly precede the payload.
+  let payload_length_offset = frame.length() - 2 - 4
+  for at in [payload_length_offset - 4, payload_length_offset] {
+    let damaged = frame[:at].to_owned() +
+      b"\x7f\xff\xff\xff" +
+      frame[at + 4:].to_owned()
+    let bytes = prefix + damaged + frame
+    let decoded = Some(@archive.decode_moqa_bytes(bytes[:])) catch {
+      @archive.ArchiveError(_) => None
+    }
+    assert_true(decoded is None)
+    let r = read(bytes, chunk=3)
+    expect_issue(r, "invalid_record", prefix.length().to_uint64(), records=1UL)
+    assert_eq(r.tracks.length(), 1)
+    assert_eq(r.tracks[0].key, "audio")
+    assert_eq(r.properties_bytes, 1UL)
+    assert_eq(r.payload_bytes, 3UL)
+  }
+}
+
+///|
 async test "JSON preserves UInt64, quotes keys and omits the media and property data" {
   let key = "line\n\"🔊\u{001b}"
   let last = 0xffff_ffff_ffff_ffffUL
